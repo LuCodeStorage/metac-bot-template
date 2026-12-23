@@ -24,16 +24,41 @@ _orig_acompletion = litellm.acompletion
 _loop_locks = {}
 
 
+def _is_transient_llm_error(exc: Exception) -> bool:
+    # 429 (incl. daily free-tier quota) must NOT be retried: retrying cannot
+    # succeed before the quota resets and only consumes more of the free tier.
+    if getattr(exc, "status_code", None) == 429:
+        return False
+    name = type(exc).__name__
+    if "RateLimit" in name:
+        return False
+    if getattr(exc, "status_code", None) in (500, 502, 503, 504):
+        return True
+    if "ServiceUnavailable" in name or "Timeout" in name:
+        return True
+    text = str(exc)
+    return "503" in text or "UNAVAILABLE" in text or "timed out" in text
+
+
 async def _rate_limited_acompletion(*args, **kwargs):
     global _last_llm_call
-    loop = asyncio.get_running_loop()
-    lock = _loop_locks.setdefault(loop, asyncio.Lock())
-    async with lock:
-        wait = 5.0 - (time.monotonic() - _last_llm_call)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        _last_llm_call = time.monotonic()
-    return await _orig_acompletion(*args, **kwargs)
+    # Retry only transient failures (503 / timeout) seen in the 2026-12-23
+    # trial run; each attempt still goes through the 5s spacing below, so
+    # the 15 RPM free-tier guard is preserved. Max 2 retries, then raise.
+    for attempt in range(3):
+        loop = asyncio.get_running_loop()
+        lock = _loop_locks.setdefault(loop, asyncio.Lock())
+        async with lock:
+            wait = 5.0 - (time.monotonic() - _last_llm_call)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            _last_llm_call = time.monotonic()
+        try:
+            return await _orig_acompletion(*args, **kwargs)
+        except Exception as exc:
+            if attempt == 2 or not _is_transient_llm_error(exc):
+                raise
+            await asyncio.sleep(15.0 * (attempt + 1))
 
 
 litellm.acompletion = _rate_limited_acompletion

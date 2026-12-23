@@ -8,3 +8,8 @@
 - 課題: Test Bot（bot-testing-area）で日付問題の DatePercentile 抽出失敗（No JSON found in the text）が発生し、実行全体が異常終了した。推論文が「既に解決済み」と結論づけると抽出を返さない指示と競合するのが一因
 - 変更: 日付問題のプロンプトに「解決済みと書かず、必ずパーセンタイル表で締める」「表は最後尾に置き6行そろえる」の2行を追加（main.py に +2行のみ。無料枠ガードは不変）
 - 検証: py_compile 通過、必須ガード6件の残存を確認、モック単体テスト 7/7 通過
+
+## 2026-12-23 週次メンテナンス（Muse）
+- 課題: trial/gemini-3.8-flash の Test Bot run 51233068540 が全問失敗。内訳は Gemini 503（高需要・UNAVAILABLE）と Timeout が中心で、429 は同モデルの日次無料枠上限（20/日、再試行まで約5時間）だった。前回 fdb7fd0 の DatePercentile 失敗はこの run では再発なし（DatePercentile／No JSON ともに 0件）
+- 変更: main.py の `_rate_limited_acompletion` に過渡障害のみのリトライを追加（503／Timeout のみ最大2回、15秒・30秒バックオフ、各試行とも従来の5秒間隔を維持）。429・RateLimit・パース失敗は即時失敗とし、無料枠ガード（5秒間隔／predictions_per_research_report=1／_structure_output_validation_samples = 1 等）は不変
+- 検証: py_compile 通過、必須ガード6件の残存を確認、モック単体テスト 11/11 通過（/tmp 配置、コミット対象外）
