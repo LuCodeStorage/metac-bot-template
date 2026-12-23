@@ -16,6 +16,28 @@ from bot_helpers import (
 
 silence_noisy_dependencies()
 
+import time
+import litellm
+
+_last_llm_call = 0.0
+_orig_acompletion = litellm.acompletion
+_loop_locks = {}
+
+
+async def _rate_limited_acompletion(*args, **kwargs):
+    global _last_llm_call
+    loop = asyncio.get_running_loop()
+    lock = _loop_locks.setdefault(loop, asyncio.Lock())
+    async with lock:
+        wait = 5.0 - (time.monotonic() - _last_llm_call)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _last_llm_call = time.monotonic()
+    return await _orig_acompletion(*args, **kwargs)
+
+
+litellm.acompletion = _rate_limited_acompletion
+
 from forecasting_tools import (
     AskNewsSearcher,
     BinaryQuestion,
