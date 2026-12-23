@@ -490,6 +490,8 @@ class FallTemplateBot2026(ForecastBot):
             - The dates must be written in the format of YYYY-MM-DD. If hours matter, please append the date with the hour in UTC and military time: YYYY-MM-DDTHH:MM:SSZ. No other formatting is allowed.
             - Always start with a lower date chronologically and then increase from there.
             - Do NOT forget this. The dates must be written in chronological order starting at the earliest time at percentile 10 and increasing from there.
+            - Even if the event may already have occurred or seems decided, do NOT write that the question is resolved and do NOT omit the forecast. Always give your best estimate and finish with the percentile block below.
+            - The percentile block must be the very last thing you write, with all six lines present and no text after it.
 
             Before answering you write:
             (a) The time left until the outcome to the question is known.
