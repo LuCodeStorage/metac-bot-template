@@ -1,0 +1,41 @@
+name: Weekly Self-Improve Bot
+
+on:
+  schedule:
+    # 毎週土曜日 09:00 JST (00:00 UTC)
+    - cron: '0 0 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  self-improve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python & dependencies
+        run: uv sync
+
+      - name: Run weekly self-improvement
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: uv run python scripts/weekly_self_improve.py
+
+      - name: Auto-commit and push if changed
+        run: |
+          if git diff --quiet main.py improvement_log.md; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git config user.name "oyasumi-bot-improver"
+          git config user.email "actions@github.com"
+          git add main.py improvement_log.md
+          git commit -m "chore: weekly auto-improvement from resolved forecasts"
+          git push
