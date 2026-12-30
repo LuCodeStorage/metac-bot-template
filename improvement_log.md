@@ -16,3 +16,8 @@
 
 ## 2026-12-26 03:42 UTC (1 patch(es))
 - バイナリ・複数選択・数値・日付予測プロンプトにおけるベースレートの重視、過信の抑制、および外れ値への配慮（キャリブレーション強化）を指示する文言を追加
+
+## 2026-12-30 週次メンテナンス（Muse）
+- 課題: 直近の GitHub Actions は全件 success（失敗 run なし）。前回対処の DatePercentile／No JSON 失敗も、サンプル確認した直近 run ログで再発なし。障害修復は不要だったため構造改善を1件実施
+- 変更: 数値・日付問題で、パーサー返却の Percentile 列を分布化する前に整える `_sort_and_enforce_monotonic_percentiles` を追加（パーセンタイル順にソート、重複は最後の値を採用、累積最大で単調非減少化）。順序崩れ・重複・P90＜P80 のような非単調な返却でも不正な分布にならないようにした。純粋なローカル処理で LLM 呼び出し回数は不変、無料枠ガード（5秒間隔／predictions_per_research_report=1／_structure_output_validation_samples = 1 等）も不変
+- 検証: py_compile 通過（main.py／weekly_self_improve.py／bot_helpers.py）、必須ガード7件の残存を確認、モック単体テスト 8/8 通過（/tmp 配置、コミット対象外）

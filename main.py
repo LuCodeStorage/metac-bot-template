@@ -474,7 +474,9 @@ class FallTemplateBot2026(ForecastBot):
             additional_instructions=parsing_instructions,
             num_validation_samples=self._structure_output_validation_samples,
         )
-        prediction = NumericDistribution.from_question(percentile_list, question)
+        prediction = NumericDistribution.from_question(
+            self._sort_and_enforce_monotonic_percentiles(percentile_list), question
+        )
         logger.info(
             f"Forecasted URL {question.page_url} with prediction: {prediction.declared_percentiles}."
         )
@@ -576,11 +578,34 @@ class FallTemplateBot2026(ForecastBot):
             )
             for percentile in date_percentile_list
         ]
-        prediction = NumericDistribution.from_question(percentile_list, question)
+        prediction = NumericDistribution.from_question(
+            self._sort_and_enforce_monotonic_percentiles(percentile_list), question
+        )
         logger.info(
             f"Forecasted URL {question.page_url} with prediction: {prediction.declared_percentiles}."
         )
         return ReasonedPrediction(prediction_value=prediction, reasoning=reasoning)
+
+    @staticmethod
+    def _sort_and_enforce_monotonic_percentiles(
+        percentile_list: list[Percentile],
+    ) -> list[Percentile]:
+        # The parser can return percentiles out of order, duplicated, or
+        # slightly non-monotonic (e.g. percentile 90 below percentile 80),
+        # which makes the resulting distribution invalid. Sort by
+        # percentile, keep the last value for any duplicated percentile,
+        # and apply a cumulative maximum so values never decrease.
+        # This is pure local arithmetic: no extra LLM calls are involved.
+        by_percentile: dict[float, float] = {}
+        for percentile in percentile_list:
+            by_percentile[percentile.percentile] = percentile.value
+        result: list[Percentile] = []
+        running_max: float | None = None
+        for percentile_value in sorted(by_percentile):
+            value = by_percentile[percentile_value]
+            running_max = value if running_max is None else max(running_max, value)
+            result.append(Percentile(percentile=percentile_value, value=running_max))
+        return result
 
     def _create_resolved_question_parsing_message(self) -> str:
         return "- If the text concludes that the question has already resolved *in the past* (i.e. it treats the question as decided rather than something to forecast), please DO NOT return a parsed output, even if a final forecast is also given. Instead indicate that the answer is not explicitly given in the text.\n"
