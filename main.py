@@ -224,7 +224,8 @@ class FallTemplateBot2026(ForecastBot):
             f"""
             You are an assistant to a superforecaster.
             The superforecaster will give you a question they intend to forecast on.
-            To be a great assistant, you generate a concise but detailed rundown of the most relevant news, including if the question would resolve Yes or No based on current information.
+            To be a great assistant, summarize relevant historical base rates, structural drivers, and verified background facts you know with confidence.
+            Do NOT fabricate recent news or events after your knowledge cutoff, and do NOT state that the question has already resolved.
             You do not produce forecasts yourself.
 
             Question:
@@ -300,7 +301,12 @@ class FallTemplateBot2026(ForecastBot):
             num_validation_samples=self._structure_output_validation_samples,
             additional_instructions=parsing_instructions,
         )
-        decimal_pred = max(0.01, min(0.99, binary_prediction.prediction_in_decimal))
+        import math
+
+        raw_pred = max(0.01, min(0.99, binary_prediction.prediction_in_decimal))
+        # Gentle temperature scaling (T=1.2) to reduce log-score overconfidence penalty
+        logit = math.log(raw_pred / (1.0 - raw_pred)) / 1.2
+        decimal_pred = max(0.01, min(0.99, 1.0 / (1.0 + math.exp(-logit))))
 
         logger.info(
             f"Forecasted URL {question.page_url} with prediction: {decimal_pred}."
@@ -420,6 +426,8 @@ class FallTemplateBot2026(ForecastBot):
             - Please notice the units requested and give your answer in these units (e.g. whether you represent a number as 1,000,000 or 1 million).
             - Never use scientific notation.
             - Always start with a smaller number (more negative if negative) and then increase from there. The value for percentile 10 should always be less than the value for percentile 20, and so on.
+            - Even if the outcome seems decided, do NOT write that the question is resolved and do NOT omit the forecast. Always finish with the 6-line percentile block below.
+            - The percentile block must be the very last thing you write, with all six lines present and no text after it.
 
             Before answering you write:
             (a) The time left until the outcome to the question is known.
